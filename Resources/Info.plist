@@ -23,7 +23,7 @@
 	<key>NSCalendarsUsageDescription</key>
 	<string>Island shows your upcoming events when you open the calendar panel.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Island shows your AirPods and their battery in the notch when they connect.</string>
+	<string>Island shows your AirPods and their battery in the notch when they connect, and connects and disconnects your Bluetooth devices.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Island shows what Spotify is playing and controls playback.</string>
 </dict>

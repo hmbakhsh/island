@@ -47,6 +47,8 @@ final class Island: NSObject, NSApplicationDelegate {
     let composer = ComposerModel()
     let appearance = Appearance()
     let focus = Focus()
+    let sound = Sound()
+    let bluetooth = Bluetooth()
     let grok = GrokWatch()
     private let grokQueue = DispatchQueue(label: "island.grok")
     private var grokTimer: Timer?
@@ -94,7 +96,7 @@ final class Island: NSObject, NSApplicationDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let host = FirstClickHost(rootView: IslandView(
             state: state, player: player, history: history, watcher: watcher, agenda: agenda, composer: composer,
-            appearance: appearance, focus: focus,
+            appearance: appearance, focus: focus, sound: sound, bluetooth: bluetooth,
             onMessageTap: { [weak self] in self?.tapMessage() },
             onMessageHover: { [weak self] inside in self?.hoverMessage(inside) },
             onOpenThread: { [weak self] id in
@@ -116,7 +118,11 @@ final class Island: NSObject, NSApplicationDelegate {
             },
             onOpenStackGroup: { [weak self] key in self?.openStackGroup(key) },
             onClearStack: { [weak self] in self?.close() },
-            onPickFocus: { [weak self] id in self?.pickFocus(id) }))
+            onPickFocus: { [weak self] id in self?.pickFocus(id) },
+            onPickSound: { [weak self] id in self?.pickSound(id) },
+            onPickBluetooth: { [weak self] id in self?.pickBluetooth(id) },
+            onOpenSettings: { [weak self] in self?.openSettings() },
+            onBack: { [weak self] in self?.goBack() }))
         // The island sizes the window itself; don't let SwiftUI resize it too.
         host.sizingOptions = []
         panel.contentView = host
@@ -207,6 +213,49 @@ final class Island: NSObject, NSApplicationDelegate {
                     }
                 }
             }
+        }
+        center.addObserver(forName: soundName, object: nil, queue: .main) { [weak self] _ in
+            self?.toggle(.sound, keyboard: true)
+        }
+        center.addObserver(forName: volumeName, object: nil, queue: .main) { [weak self] note in
+            guard let self, let arg = note.userInfo?["json"] as? String else { return }
+            switch arg {
+            case "up": self.sound.step(1)
+            case "down": self.sound.step(-1)
+            case "mute": self.sound.setMuted(!self.sound.muted)
+            default: if let level = Double(arg) { self.sound.setVolume(level / 100) }
+            }
+        }
+        center.addObserver(forName: outputName, object: nil, queue: .main) { [weak self] note in
+            guard let self, let arg = note.userInfo?["json"] as? String else { return }
+            self.sound.reload()
+            if let device = Self.named(arg, in: self.sound.outputs, \.name) {
+                self.sound.setOutput(device.id)
+            } else {
+                log("sound: no output called \(arg)")
+            }
+        }
+        center.addObserver(forName: bluetoothName, object: nil, queue: .main) { [weak self] note in
+            guard let self, let arg = note.userInfo?["json"] as? String else { return }
+            switch arg.lowercased() {
+            case "list": self.toggle(.bluetooth, keyboard: true)
+            case "on": self.bluetooth.setPower(true)
+            case "off": self.bluetooth.setPower(false)
+            default:
+                self.bluetooth.reload()
+                if let device = self.bluetooth.device(address: arg.lowercased())
+                    ?? Self.named(arg, in: self.bluetooth.devices, \.name) {
+                    self.bluetooth.toggle(device.id)
+                } else {
+                    log("bluetooth: no paired device called \(arg)")
+                }
+            }
+        }
+        sound.onLayout = { [weak self] in self?.resizeControls() }
+        bluetooth.onLayout = { [weak self] in self?.resizeControls() }
+        bluetooth.onFailure = { [weak self] name in
+            self?.deliver(Message(title: "Couldn't connect to \(name)", body: "Check that it's on and in range.",
+                                  icon: "exclamationmark.triangle.fill", color: "orange"))
         }
         center.addObserver(forName: composerName, object: nil, queue: .main) { [weak self] _ in
             self?.toggle(.composer)
@@ -313,7 +362,10 @@ final class Island: NSObject, NSApplicationDelegate {
 
     // MARK: Panels opened from the bar
 
-    enum Panel { case player, inbox, calendar, agents, home, composer, focus }
+    enum Panel { case player, inbox, calendar, agents, home, composer, focus, sound, bluetooth }
+
+    /// Panels that are lists: opened by a key, they take ↑ ↓ ⏎ and 1–9.
+    private static let lists: Set<Panel> = [.agents, .calendar, .inbox, .focus, .sound, .bluetooth]
 
     private var openPanel: Panel? {
         guard state.open else { return nil }
@@ -325,13 +377,15 @@ final class Island: NSObject, NSApplicationDelegate {
         case .home: return .home
         case .composer: return .composer
         case .focus: return .focus
+        case .sound: return .sound
+        case .bluetooth: return .bluetooth
         case .message, .stack: return nil
         }
     }
 
     /// keyboard: opened by a key, so the panel takes its list keys (↑ ↓ ⏎).
     private func toggle(_ panel: Panel, keyboard: Bool = false) {
-        pendingListKeys = keyboard && (panel == .agents || panel == .calendar || panel == .inbox || panel == .focus)
+        pendingListKeys = keyboard && Self.lists.contains(panel)
         if openPanel == panel || (panel == .home && openPanel != nil) {
             // The trigger key closes whatever panel is open.
             close()
@@ -339,6 +393,8 @@ final class Island: NSObject, NSApplicationDelegate {
             content(for: panel) { [weak self] content in
                 self?.morph(to: content)
                 self?.watchOutsideClicks()
+                // The command bar is its own shape, with the keyboard: no way back from it.
+                withAnimation(.easeOut(duration: 0.15)) { self?.state.back = panel != .composer }
             }
         } else if Date().timeIntervalSince(closedByOutsideClickAt) < 0.4 {
             // A click on the bar item also counts as an outside click; that
@@ -352,6 +408,13 @@ final class Island: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// From a panel opened from the overview, back to the overview.
+    private func goBack() {
+        guard state.open, state.back else { return }
+        state.back = false
+        content(for: .home) { [weak self] content in self?.morph(to: content) }
+    }
+
     private func show(_ panel: Panel) {
         content(for: panel) { [weak self] content in
             guard let self, !self.busy else { return }
@@ -363,7 +426,7 @@ final class Island: NSObject, NSApplicationDelegate {
     /// Loads what a panel needs, then hands back its content. Calendar waits
     /// for the permission prompt the first time.
     private func content(for panel: Panel, _ done: @escaping (Content) -> Void) {
-        if panel != .agents && panel != .calendar && panel != .inbox && panel != .focus {
+        if !Self.lists.contains(panel) {
             Trigger.captureList(nil)
             listNumbers = false
             state.selected = nil
@@ -397,10 +460,20 @@ final class Island: NSObject, NSApplicationDelegate {
                 self.state.selected = keys ? self.focus.active ?? FocusView.off : nil
                 done(.focus(height: FocusLayout.height(self.focus)))
             }
+        case .sound:
+            sound.reload()
+            bluetooth.reload()
+            state.selected = takeListKeys(sideways: true) ? sound.output.map { "out:\($0)" } : nil
+            done(.sound(height: SoundLayout.height(sound)))
+        case .bluetooth:
+            bluetooth.reload()
+            state.selected = takeListKeys() ? BluetoothView.power : nil
+            done(.bluetooth(height: BluetoothLayout.height(bluetooth)))
         case .home:
             agenda.reloadIfAllowed()
             player.refresh()
             focus.reload()
+            bluetooth.reload()
             homePinned = true
             state.keyboard = Config.shared.capsLockTrigger == true
             if state.keyboard { Trigger.captureNumbers { [weak self] n in self?.pressNumber(n) } }
@@ -414,37 +487,54 @@ final class Island: NSObject, NSApplicationDelegate {
     }
 
     /// Claims ↑ ↓ ⏎ for the panel being opened, if it was opened by a key.
-    private func takeListKeys() -> Bool {
+    private func takeListKeys(sideways: Bool = false) -> Bool {
         let keys = pendingListKeys
         pendingListKeys = false
-        Trigger.captureList(keys ? { [weak self] key in self?.pressListKey(key) } : nil)
+        Trigger.captureList(sideways: sideways, keys ? { [weak self] key in self?.pressListKey(key) } : nil)
         listNumbers = keys
         return keys
     }
 
-    /// ↑ ↓ move through the agents or calendar list; ⏎ opens the highlighted
-    /// row (the thread in T3, or the event's call or Calendar entry).
-    private func pressListKey(_ key: Trigger.ListKey) {
-        guard state.open else { return }
-        let order: [String]
+    /// The open list's rows, top to bottom; nil when what's open isn't a list.
+    private var listOrder: [String]? {
         switch state.content {
-        case .agents: order = AgentsView.order(watcher)
-        case .calendar: order = agenda.events.map(\.id)
-        case .inbox: order = InboxView.order(history)
-        case .focus: order = FocusView.order(focus)
-        default: return
+        case .agents: return AgentsView.order(watcher)
+        case .calendar: return agenda.events.map(\.id)
+        case .inbox: return InboxView.order(history)
+        case .focus: return FocusView.order(focus)
+        case .sound: return SoundView.order(sound)
+        case .bluetooth: return BluetoothView.order(bluetooth)
+        default: return nil
+        }
+    }
+
+    /// ↑ ↓ move through the open list; ⏎ opens the highlighted row (the
+    /// thread in T3, or the event's call or Calendar entry) or picks it (a
+    /// Focus, a sound device, a Bluetooth device). ← → move the volume.
+    private func pressListKey(_ key: Trigger.ListKey) {
+        guard state.open, let order = listOrder else { return }
+        if key == .left || key == .right {
+            if case .sound = state.content { sound.step(key == .left ? -1 : 1) }
+            return
         }
         guard !order.isEmpty else { return }
         let index = state.selected.flatMap { order.firstIndex(of: $0) }
         switch key {
         case .up: state.selected = order[max((index ?? 0) - 1, 0)]
         case .down: state.selected = order[min((index ?? -1) + 1, order.count - 1)]
+        case .left, .right: break
         case .open:
             let id = state.selected ?? order[0]
             if case .calendar = state.content {
                 if let event = agenda.events.first(where: { $0.id == id }) { NSWorkspace.shared.open(event.openURL) }
             } else if case .focus = state.content {
                 pickFocus(id == FocusView.off ? nil : id)
+                return
+            } else if case .sound = state.content {
+                pickSound(id)
+                return
+            } else if case .bluetooth = state.content {
+                pickBluetooth(id)
                 return
             } else if case .inbox = state.content {
                 InboxView.entry(id, in: history)?.open()
@@ -518,6 +608,7 @@ final class Island: NSObject, NSApplicationDelegate {
         case .up: state.selected = order[max((index ?? 0) - 1, 0)]
         case .down: state.selected = order[min((index ?? -1) + 1, order.count - 1)]
         case .open: openStackGroup(state.selected ?? order[0])
+        case .left, .right: break
         }
         // Moving around counts as attention: don't vanish mid-choice.
         scheduleDismiss(after: 30)
@@ -525,16 +616,7 @@ final class Island: NSObject, NSApplicationDelegate {
 
     /// 1–9 in a list: open (or, for Focus, pick) that row.
     private func pressListNumber(_ n: Int) {
-        guard state.open, n <= 9 else { return }
-        let order: [String]
-        switch state.content {
-        case .agents: order = AgentsView.order(watcher)
-        case .calendar: order = agenda.events.map(\.id)
-        case .inbox: order = InboxView.order(history)
-        case .focus: order = FocusView.order(focus)
-        default: return
-        }
-        guard n <= order.count else { return }
+        guard state.open, n <= 9, let order = listOrder, n <= order.count else { return }
         state.selected = order[n - 1]
         pressListKey(.open)
     }
@@ -550,11 +632,44 @@ final class Island: NSObject, NSApplicationDelegate {
         close()
     }
 
+    /// An output or input ("out:<id>", "in:<id>") picked in the Sound panel,
+    /// which stays open: the volume for it is right there.
+    private func pickSound(_ id: String) {
+        guard let device = id.split(separator: ":").last.flatMap({ UInt32($0) }) else { return }
+        if id.hasPrefix("out:") { sound.setOutput(device) } else { sound.setInput(device) }
+    }
+
+    /// The power switch, or a device to connect or disconnect. Stays open too,
+    /// to show how it went.
+    private func pickBluetooth(_ id: String) {
+        if id == BluetoothView.power { bluetooth.setPower(!bluetooth.powered) } else { bluetooth.toggle(id) }
+    }
+
+    /// Devices came or went while the Sound or Bluetooth panel was open.
+    private func resizeControls() {
+        guard state.open else { return }
+        switch state.content {
+        case .sound(let height) where height != SoundLayout.height(sound):
+            morph(to: .sound(height: SoundLayout.height(sound)))
+        case .bluetooth(let height) where height != BluetoothLayout.height(bluetooth):
+            morph(to: .bluetooth(height: BluetoothLayout.height(bluetooth)))
+        default: break
+        }
+    }
+
+    /// The one called `name`, else the first whose name contains it.
+    private static func named<T>(_ name: String, in items: [T], _ key: (T) -> String) -> T? {
+        let name = name.lowercased()
+        return items.first { key($0).lowercased() == name } ?? items.first { key($0).lowercased().contains(name) }
+    }
+
     /// 1: calendar. 2: notifications. 3: play/pause. 4: agents. 5: light/dark.
-    /// 6: Focus. ",": settings. A: the command bar.
+    /// 6: Focus. 7: sound. 8: Bluetooth. ",": settings. A: the command bar.
     /// Lists open with ↑ ↓ ⏎.
     private func pressNumber(_ n: Int) {
         guard case .home = state.content, state.open else { return }
+        // A widget switched off in settings gives up its key too.
+        if let widget = Widget.allCases.first(where: { $0.key == n }), !widget.shown { return }
         switch n {
         case 1:
             toggle(.calendar, keyboard: true)
@@ -568,6 +683,10 @@ final class Island: NSObject, NSApplicationDelegate {
             appearance.toggle()
         case 6:
             toggle(.focus, keyboard: true)
+        case 7:
+            toggle(.sound, keyboard: true)
+        case 8:
+            toggle(.bluetooth, keyboard: true)
         case 10:
             openSettings()
         case 11:
@@ -623,6 +742,7 @@ final class Island: NSObject, NSApplicationDelegate {
     private func showHome() {
         agenda.reloadIfAllowed()
         player.refresh()
+        bluetooth.reload()
         hoverLeftAt = nil
         homePinned = false
         state.keyboard = false
@@ -649,6 +769,8 @@ final class Island: NSObject, NSApplicationDelegate {
     }
 
     private func watchOutsideClicks() {
+        // Going back and into another widget gets here again: one monitor, not one per visit.
+        if let monitor = outsideClickMonitor { NSEvent.removeMonitor(monitor) }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] _ in
             self?.closedByOutsideClickAt = Date()
@@ -898,6 +1020,7 @@ final class Island: NSObject, NSApplicationDelegate {
         else { return }
         busy = true
         let notch = notchSize(of: screen)
+        HomeLayout.gearInFooter = notch.height < HomeLayout.gearHeight
         // Wide enough for the command bar, so morphing into it never clips.
         let width = max(islandWidth, ComposerLayout.width) + shadowRoom * 2
         let height = notch.height + content.height + shadowRoom
@@ -907,6 +1030,7 @@ final class Island: NSObject, NSApplicationDelegate {
 
         state.notch = notch
         state.content = content
+        state.back = false
         state.armed = false
         // Esc closes panels and the overview. Banners leave it alone: they
         // appear while you're typing, and Esc belongs to that app.
@@ -972,6 +1096,7 @@ final class Island: NSObject, NSApplicationDelegate {
         }
         releaseNumbers()
         state.armed = false
+        state.back = false
         expandTimer?.cancel()
         bannerHovered = false
         Trigger.captureEscape(nil)

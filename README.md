@@ -87,6 +87,22 @@ unofficial and needs Full Disk Access, but takes effect in about a second with
 no Shortcuts round trip. Build with `SIGN_IDENTITY="<your code-signing identity>" just install`
 so Full Disk Access survives rebuilds.
 
+**Sound and Bluetooth.** Two more cards sit under those. Sound opens the
+volume, with every output and input to pick from (`island --audio`); AirPods
+show each bud's battery beside their name. `island --volume 0-100|up|down|mute`
+and `island --output NAME` do the same from a script. Bluetooth has the power
+switch and your paired devices: click one to connect or disconnect it
+(`island --bluetooth list|on|off|NAME`). Both stay open after a pick. The power
+switch and the battery levels come from parts of IOBluetooth that Apple doesn't
+document. AirPods' noise control isn't here: macOS only lets Apple's own apps
+set it.
+
+**Widgets.** The gear beside the notch (under the overview on screens without one) opens settings on Widgets, where each
+tile and card can be switched off; the overview closes up around what's left.
+In the config that's `"hiddenWidgets": ["spotify", "agents"]` (`calendar`,
+`notifications`, `spotify`, `agents`, `appearance`, `focus`, `sound`,
+`bluetooth`).
+
 **Command bar.** Caps Lock then **A** (or `island --composer`) opens a field in
 the notch, aimed at wherever you last sent. Type, or hold right ⌥ to dictate
 with Hex, and press ⏎: it goes out in the background and the bar closes.
@@ -208,10 +224,10 @@ Caps Lock to another key in System Settings → Keyboard → Modifier Keys, Isla
 follows that too when it's a right-side modifier (built-in keyboards don't
 have those); otherwise set Caps Lock back to "⇪ Caps Lock" there. While it's open
 from Caps Lock, **1** opens your calendar, **2** opens notifications, **3** plays or
-pauses Spotify, **4** opens the agents list, **5** switches light/dark, **6** opens the Focus list, **A** opens the command bar, and **,** opens settings; hold Caps Lock and press the number, or tap one then the other.
+pauses Spotify, **4** opens the agents list, **5** switches light/dark, **6** opens the Focus list, **7** opens sound, **8** opens Bluetooth, **A** opens the command bar, and **,** opens settings; hold Caps Lock and press the number, or tap one then the other.
 Both lists open with the first row highlighted: ↑ ↓ move, ⏎ opens it (the
 thread in T3, or the event's call, else the event in Calendar), so joining your
-next call is Caps Lock, 1, ⏎. The number and arrow keys are only taken while
+next call is Caps Lock, 1, ⏎. In sound, ← → move the volume. The number and arrow keys are only taken while
 the island is open from the keyboard. **Esc** closes the
 overview or any panel (banners leave Esc to the app you're typing in, unless
 you've pinned one with Caps Lock). To use a different
@@ -244,6 +260,10 @@ island TITLE [BODY] [options]
 | `--calendar` | Open or close upcoming calendar events |
 | `--home` | Open or close the overview |
 | `--agents` | Open or close the live list of T3 agents |
+| `--audio` | Open or close volume, output and input |
+| `--volume LEVEL` | `0`–`100`, `up`, `down` or `mute` |
+| `--output NAME` | Send sound to that device |
+| `--bluetooth ARG` | `list` opens the panel, `on`/`off` switch Bluetooth, a device's name connects or disconnects it |
 
 From a program, `--json` is easiest:
 

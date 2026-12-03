@@ -11,6 +11,8 @@ enum Content {
     case home
     case composer(height: CGFloat)
     case focus(height: CGFloat)
+    case sound(height: CGFloat)
+    case bluetooth(height: CGFloat)
 
     /// Identity for cross-fading between kinds of content.
     var key: String {
@@ -25,6 +27,8 @@ enum Content {
         case .home: return "home"
         case .composer: return "composer"
         case .focus: return "focus"
+        case .sound: return "sound"
+        case .bluetooth: return "bluetooth"
         }
     }
 
@@ -38,7 +42,9 @@ enum Content {
             if m.plain == true { return m.body == nil ? 42 : 56 }
             return m.body == nil ? 50 : 70
         case .stack(let s): return StackLayout.height(s)
-        case .inbox(let height), .calendar(let height), .agents(let height), .focus(let height): return height
+        case .inbox(let height), .calendar(let height), .agents(let height), .focus(let height),
+             .sound(let height), .bluetooth(let height):
+            return height
         case .home: return HomeLayout.height
         case .composer(let height): return height
         }
@@ -67,6 +73,8 @@ final class IslandState: ObservableObject {
     @Published var keyboard = false
     /// The row highlighted with the arrow keys (a thread or an event id).
     @Published var selected: String?
+    /// The panel was opened from the overview: a back button returns to it.
+    @Published var back = false
     /// Caps Lock was pressed on a banner: it stays up and ⏎ opens it.
     @Published var armed = false
     /// Agents working or waiting: shown as wings beside the notch while closed.
@@ -100,6 +108,8 @@ struct IslandView: View {
     let composer: ComposerModel
     let appearance: Appearance
     let focus: Focus
+    let sound: Sound
+    let bluetooth: Bluetooth
     let onMessageTap: () -> Void
     let onMessageHover: (Bool) -> Void
     let onOpenThread: (String) -> Void
@@ -110,6 +120,10 @@ struct IslandView: View {
     let onOpenStackGroup: (String) -> Void
     let onClearStack: () -> Void
     let onPickFocus: (String?) -> Void
+    let onPickSound: (String) -> Void
+    let onPickBluetooth: (String) -> Void
+    let onOpenSettings: () -> Void
+    let onBack: () -> Void
 
     var body: some View {
         let quiet = state.content.width < islandWidth
@@ -145,6 +159,23 @@ struct IslandView: View {
             .frame(width: width, height: height, alignment: .top)
             .clipShape(shape)
             .opacity(state.showContent ? 1 : 0)
+
+            // The overview's gear, in the strip to the right of the notch.
+            if state.open, case .home = state.content, !HomeLayout.gearInFooter {
+                SettingsGear(keyboard: state.keyboard, action: onOpenSettings)
+                    .padding(.trailing, 14)
+                    .frame(width: width, height: state.notch.height, alignment: .trailing)
+                    .opacity(state.showContent ? 1 : 0)
+            }
+
+            // In a panel opened from the overview, the way back, left of the notch.
+            if state.open, state.back, !HomeLayout.gearInFooter {
+                BackButton(action: onBack)
+                    .padding(.leading, 14)
+                    .frame(width: width, height: state.notch.height, alignment: .leading)
+                    .opacity(state.showContent ? 1 : 0)
+                    .transition(.opacity)
+            }
 
             if compact, let device = state.device {
                 DeviceWings(device: device, notchWidth: state.notch.width)
@@ -193,11 +224,17 @@ struct IslandView: View {
         case .home:
             HomeView(
                 agenda: agenda, player: player, watcher: watcher, history: history,
-                appearance: appearance, focus: focus, keyboard: state.keyboard, open: onOpenPanel, join: onOpenURL)
+                appearance: appearance, focus: focus, sound: sound, bluetooth: bluetooth,
+                keyboard: state.keyboard, widgets: Widget.shown, open: onOpenPanel, join: onOpenURL,
+                settings: onOpenSettings)
         case .composer:
             ComposerView(model: composer)
         case .focus:
             FocusView(focus: focus, selected: state.selected, onPick: onPickFocus)
+        case .sound:
+            SoundView(sound: sound, bluetooth: bluetooth, selected: state.selected, onPick: onPickSound)
+        case .bluetooth:
+            BluetoothView(bluetooth: bluetooth, selected: state.selected, onPick: onPickBluetooth)
         }
     }
 }

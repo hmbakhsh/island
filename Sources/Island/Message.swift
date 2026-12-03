@@ -19,6 +19,10 @@ let settingsName = Notification.Name("dev.notchisland.settings")
 let composerName = Notification.Name("dev.notchisland.composer")
 let focusName = Notification.Name("dev.notchisland.focus")
 let appearanceName = Notification.Name("dev.notchisland.appearance")
+let soundName = Notification.Name("dev.notchisland.sound")
+let volumeName = Notification.Name("dev.notchisland.volume")
+let outputName = Notification.Name("dev.notchisland.output")
+let bluetoothName = Notification.Name("dev.notchisland.bluetooth")
 let composerSendName = Notification.Name("dev.notchisland.composer-send")
 
 struct Message: Codable {
@@ -213,6 +217,23 @@ enum Notify {
                 exit(0)
             case "--appearance":
                 Agent.post(appearanceName)
+                exit(0)
+            case "--audio":
+                Agent.post(soundName)
+                exit(0)
+            case "--volume":
+                // 0–100, up, down or mute.
+                let level = value().lowercased()
+                guard ["up", "down", "mute"].contains(level) || Double(level).map({ (0...100).contains($0) }) == true
+                else { fail("--volume takes 0-100, up, down or mute") }
+                Agent.post(volumeName, json: level)
+                exit(0)
+            case "--output":
+                Agent.post(outputName, json: value())
+                exit(0)
+            case "--bluetooth":
+                // --bluetooth list opens the panel; on and off switch it; a device's name connects or disconnects it.
+                Agent.post(bluetoothName, json: value())
                 exit(0)
             case "--send":
                 // Sends as the command bar would, without opening it: --send chatgpt|t3:<root>|grok:<id> TEXT

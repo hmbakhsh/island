@@ -4,9 +4,73 @@ import SwiftUI
 /// What hovering the notch shows: one tile each for the next event, the inbox
 /// and Spotify. Clicking a tile grows the island into that panel.
 enum HomeLayout {
-    /// The 2×2 tiles, plus the Appearance and Focus row under them.
-    static let height: CGFloat = 206 + 8 + controlHeight
+    static let tileHeight: CGFloat = 89
     static let controlHeight: CGFloat = 50
+    static let gearHeight: CGFloat = 20
+    static let spacing: CGFloat = 8
+    /// The settings gear sits beside the notch. A screen without a notch has
+    /// no room up there, so the gear gets a row under the widgets instead.
+    /// Set as the overview opens, from the screen it opens on.
+    static var gearInFooter = false
+
+    /// Tiles two to a row, then cards two to a row.
+    static var height: CGFloat {
+        let widgets = Widget.shown
+        let tiles = rows(widgets.filter(\.isTile)).count, cards = rows(widgets.filter { !$0.isTile }).count
+        let rows = CGFloat(tiles) * (tileHeight + spacing) + CGFloat(cards) * (controlHeight + spacing)
+        // With every widget off, still tall enough to say so.
+        return 6 + max(rows + (gearInFooter ? gearHeight + spacing : 0), gearHeight + spacing) - spacing + 14
+    }
+
+    static func rows(_ widgets: [Widget]) -> [[Widget]] {
+        stride(from: 0, to: widgets.count, by: 2).map { Array(widgets[$0..<min($0 + 2, widgets.count)]) }
+    }
+}
+
+/// What the overview can show. Each keeps its number key whichever others are on.
+enum Widget: String, CaseIterable {
+    case calendar, notifications, spotify, agents, appearance, focus, sound, bluetooth
+
+    /// Its key while the overview has the keyboard.
+    var key: Int { Self.allCases.firstIndex(of: self)! + 1 }
+
+    /// A tall tile that shows something, rather than a short card that switches something.
+    var isTile: Bool {
+        switch self {
+        case .calendar, .notifications, .spotify, .agents: return true
+        case .appearance, .focus, .sound, .bluetooth: return false
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .calendar: return "Calendar"
+        case .notifications: return "Notifications"
+        case .spotify: return "Spotify"
+        case .agents: return "Agents"
+        case .appearance: return "Light and dark"
+        case .focus: return "Focus"
+        case .sound: return "Sound"
+        case .bluetooth: return "Bluetooth"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calendar: return "calendar"
+        case .notifications: return "bell.fill"
+        case .spotify: return "music.note"
+        case .agents: return "sparkles"
+        case .appearance: return "moon.fill"
+        case .focus: return "moon.circle"
+        case .sound: return "speaker.wave.2.fill"
+        case .bluetooth: return Glyph.bluetooth
+        }
+    }
+
+    var shown: Bool { Config.shared.hiddenWidgets?.contains(rawValue) != true }
+
+    static var shown: [Widget] { allCases.filter(\.shown) }
 }
 
 struct HomeView: View {
@@ -16,53 +80,115 @@ struct HomeView: View {
     @ObservedObject var history: History
     @ObservedObject var appearance: Appearance
     @ObservedObject var focus: Focus
+    @ObservedObject var sound: Sound
+    @ObservedObject var bluetooth: Bluetooth
     /// Show 1/2/3 keycaps on the tiles.
     let keyboard: Bool
+    /// The widgets switched on in settings, in order.
+    let widgets: [Widget]
     let open: (Island.Panel) -> Void
     let join: (URL) -> Void
+    let settings: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Tile(icon: "calendar", label: nextEvent?.isNow == true ? "Now" : "Next", key: keyboard ? 1 : nil) { open(.calendar) } content: {
-                    calendar
+        VStack(spacing: HomeLayout.spacing) {
+            ForEach(HomeLayout.rows(widgets.filter(\.isTile)), id: \.self) { row in
+                HStack(spacing: HomeLayout.spacing) {
+                    ForEach(row, id: \.self) { tile($0) }
                 }
-                Tile(icon: "bell.fill", label: "Notifications", key: keyboard ? 2 : nil) { open(.inbox) } content: {
-                    notifications
-                }
+                .frame(height: HomeLayout.tileHeight)
             }
-            HStack(spacing: 8) {
-                Tile(
-                    icon: "music.note", label: "Spotify", key: keyboard ? 3 : nil,
-                    wave: player.running && !player.title.isEmpty ? (player.playing, player.tint) : nil
-                ) { open(.player) } content: {
-                    spotify
+            ForEach(HomeLayout.rows(widgets.filter { !$0.isTile }), id: \.self) { row in
+                HStack(spacing: HomeLayout.spacing) {
+                    ForEach(row, id: \.self) { card($0) }
                 }
-                Tile(icon: "sparkles", label: "Agents", key: keyboard ? 4 : nil) { open(.agents) } content: {
-                    agents
+                .frame(height: HomeLayout.controlHeight)
+            }
+            if widgets.isEmpty || HomeLayout.gearInFooter {
+                HStack(spacing: 6) {
+                    if widgets.isEmpty {
+                        Text("Every widget is off").font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+                    }
+                    Spacer(minLength: 0)
+                    if HomeLayout.gearInFooter { SettingsGear(keyboard: keyboard, action: settings) }
                 }
+                .padding(.horizontal, 4)
+                .frame(height: HomeLayout.gearHeight)
             }
-            HStack(spacing: 8) {
-                ControlCard(
-                    symbol: appearance.dark ? "moon.fill" : "sun.max.fill",
-                    tint: appearance.dark ? Color(nsColor: .systemIndigo) : Color(nsColor: .systemOrange), on: true,
-                    title: appearance.dark ? "Dark mode" : "Light mode", detail: nil,
-                    key: keyboard ? 5 : nil, action: appearance.toggle)
-                ControlCard(
-                    symbol: focus.activeMode?.symbol ?? "moon.circle", tint: focus.activeMode?.tint ?? .white,
-                    on: focus.activeMode != nil,
-                    title: focus.activeMode?.name ?? "Focus",
-                    detail: !focus.readable ? "Needs disk access" : focus.activeMode == nil ? "Off" : "On",
-                    key: keyboard ? 6 : nil) { open(.focus) }
-            }
-            .frame(height: HomeLayout.controlHeight)
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
         .padding(.bottom, 14)
     }
 
+    private func key(_ widget: Widget) -> Int? { keyboard ? widget.key : nil }
+
+    @ViewBuilder private func tile(_ widget: Widget) -> some View {
+        switch widget {
+        case .calendar:
+            Tile(icon: widget.symbol, label: nextEvent?.isNow == true ? "Now" : "Next", key: key(widget)) { open(.calendar) } content: {
+                calendar
+            }
+        case .notifications:
+            Tile(icon: widget.symbol, label: "Notifications", key: key(widget)) { open(.inbox) } content: {
+                notifications
+            }
+        case .spotify:
+            Tile(
+                icon: widget.symbol, label: "Spotify", key: key(widget),
+                wave: player.running && !player.title.isEmpty ? (player.playing, player.tint) : nil
+            ) { open(.player) } content: {
+                spotify
+            }
+        case .agents:
+            Tile(icon: widget.symbol, label: "Agents", key: key(widget)) { open(.agents) } content: {
+                agents
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private func card(_ widget: Widget) -> some View {
+        switch widget {
+        case .appearance:
+            ControlCard(
+                symbol: appearance.dark ? "moon.fill" : "sun.max.fill",
+                tint: appearance.dark ? Color(nsColor: .systemIndigo) : Color(nsColor: .systemOrange), on: true,
+                title: appearance.dark ? "Dark mode" : "Light mode", detail: nil,
+                key: key(widget), action: appearance.toggle)
+        case .focus:
+            ControlCard(
+                symbol: focus.activeMode?.symbol ?? "moon.circle", tint: focus.activeMode?.tint ?? .white,
+                on: focus.activeMode != nil,
+                title: focus.activeMode?.name ?? "Focus",
+                detail: !focus.readable ? "Needs disk access" : focus.activeMode == nil ? "Off" : "On",
+                key: key(widget)) { open(.focus) }
+        case .sound:
+            ControlCard(
+                symbol: sound.muted ? "speaker.slash.fill" : sound.current?.symbol ?? "speaker.wave.2.fill",
+                tint: Color(nsColor: .systemPink), on: !sound.muted,
+                title: sound.current?.name ?? "Sound",
+                detail: sound.muted ? "Muted" : sound.adjustable ? "\(Int((sound.volume * 100).rounded()))%" : nil,
+                key: key(widget)) { open(.sound) }
+        case .bluetooth:
+            ControlCard(
+                symbol: Glyph.bluetooth, tint: Color(nsColor: .systemBlue), on: bluetooth.powered,
+                title: "Bluetooth", detail: bluetoothDetail,
+                key: key(widget)) { open(.bluetooth) }
+        default:
+            EmptyView()
+        }
+    }
+
     private var nextEvent: AgendaEvent? { agenda.events.first }
+
+    /// Off, On, the one connected device, or how many there are.
+    private var bluetoothDetail: String {
+        guard bluetooth.powered else { return "Off" }
+        let connected = bluetooth.connected
+        return connected.isEmpty ? "On" : connected.count == 1 ? connected[0].name : "\(connected.count) connected"
+    }
 
     @ViewBuilder private var calendar: some View {
         if agenda.access != .granted {
@@ -246,8 +372,7 @@ private struct ControlCard: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
+            Glyph(symbol: symbol, size: 12)
                 .foregroundStyle(on ? .white : .white.opacity(0.6))
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(on ? tint : Color.white.opacity(0.12)))
@@ -280,6 +405,61 @@ private struct ControlCard: View {
         .onHover { hovered = $0 }
         .onTapGesture(perform: action)
         .animation(.easeOut(duration: 0.15), value: hovered)
+    }
+}
+
+/// Beside the notch, on the left, in a panel opened from the overview: back to the overview.
+struct BackButton: View {
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white.opacity(hovered ? 0.9 : 0.45))
+                .frame(width: 24, height: HomeLayout.gearHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
+        .help("Back to the overview")
+    }
+}
+
+/// The overview's gear: opens settings, where widgets are switched on and
+/// off. With the keyboard, its "," keycap sits beside it.
+struct SettingsGear: View {
+    let keyboard: Bool
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if keyboard { Keycap(text: ",") }
+            Button(action: action) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(hovered ? 0.9 : 0.45))
+                    .frame(width: 24, height: HomeLayout.gearHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .onHover { hovered = $0 }
+            .help("Island settings")
+        }
+    }
+}
+
+private struct Keycap: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.7))
+            .frame(width: 17, height: 17)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.12)))
     }
 }
 

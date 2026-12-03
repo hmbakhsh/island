@@ -21,6 +21,10 @@ let usage = """
            island --settings                                open the settings window
            island --focus list|off|NAME                     open the Focus list, turn Focus off, or turn a mode on
            island --appearance                              switch macOS light/dark
+           island --audio                                   open/close volume, output and input
+           island --volume 0-100|up|down|mute               set the volume
+           island --output NAME                             send sound to that device
+           island --bluetooth list|on|off|NAME              open the Bluetooth list, switch Bluetooth, or connect/disconnect a device
            island --composer                                open/close the command bar (Caps Lock then A)
            island --send chatgpt|t3:ROOT|grok:ID TEXT       send as the command bar would, without opening it
            island --preview-device "AirPods Pro"            preview the headphones-connected animation
