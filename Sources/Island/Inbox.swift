@@ -45,6 +45,13 @@ final class History: ObservableObject {
     }
 
     func markRead() { unread = 0 }
+
+    /// Forgets every message, on disk too.
+    func clear() {
+        entries = []
+        unread = 0
+        try? Data().write(to: url, options: .atomic)
+    }
 }
 
 private let encoder: JSONEncoder = {
@@ -359,6 +366,7 @@ struct InboxView: View {
     /// Highlighted with the arrow keys.
     let selected: String?
     let onOpenEntry: (Entry) -> Void
+    let onClear: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -372,7 +380,12 @@ struct InboxView: View {
                     .frame(height: InboxLayout.rowHeight)
             }
             ForEach(sections, id: \.title) { section in
-                SectionHeader(text: section.title)
+                HStack(spacing: 0) {
+                    SectionHeader(text: section.title)
+                    Spacer(minLength: 0)
+                    // Once, level with the first header.
+                    if section.title == sections.first?.title { ClearAllButton(action: onClear) }
+                }
                 ForEach(section.groups) { group in
                     let message = group.latest.message.listed
                     Row(
@@ -443,6 +456,30 @@ struct InboxView: View {
         guard !sections.isEmpty else { return 8 + SectionHeader.height + InboxLayout.rowHeight + 14 }
         let rows = sections.reduce(0) { $0 + $1.groups.count }
         return 8 + CGFloat(sections.count) * SectionHeader.height + CGFloat(rows) * InboxLayout.rowHeight + 14
+    }
+}
+
+/// Empties the inbox: dim text level with the first header, brighter on hover.
+private struct ClearAllButton: View {
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("Clear all")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(hovered ? 0.9 : 0.5))
+                .padding(.horizontal, 8)
+                .frame(height: 18)
+                .background(Capsule().fill(.white.opacity(hovered ? 0.2 : 0.1)))
+                .padding(.horizontal, 6)
+                .frame(height: SectionHeader.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .help("Clear all notifications")
     }
 }
 

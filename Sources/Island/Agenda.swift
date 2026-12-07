@@ -209,6 +209,8 @@ struct Config: Codable {
     var composerLastTarget: String?
     /// Focus modes left out of the Focus list, by name (still settable with `island --focus NAME`).
     var hiddenFocusModes: [String]?
+    /// Overview tiles and cards switched off in settings, by `Widget` name ("spotify", "bluetooth").
+    var hiddenWidgets: [String]?
 
     var banner: Double { bannerSeconds ?? 8 }
     var meetingLead: Int { meetingLeadMinutes ?? 2 }

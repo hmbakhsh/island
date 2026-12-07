@@ -11,6 +11,8 @@ enum Content {
     case home
     case composer(height: CGFloat)
     case focus(height: CGFloat)
+    case sound(height: CGFloat)
+    case bluetooth(height: CGFloat)
 
     /// Identity for cross-fading between kinds of content.
     var key: String {
@@ -25,6 +27,8 @@ enum Content {
         case .home: return "home"
         case .composer: return "composer"
         case .focus: return "focus"
+        case .sound: return "sound"
+        case .bluetooth: return "bluetooth"
         }
     }
 
@@ -38,7 +42,9 @@ enum Content {
             if m.plain == true { return m.body == nil ? 42 : 56 }
             return m.body == nil ? 50 : 70
         case .stack(let s): return StackLayout.height(s)
-        case .inbox(let height), .calendar(let height), .agents(let height), .focus(let height): return height
+        case .inbox(let height), .calendar(let height), .agents(let height), .focus(let height),
+             .sound(let height), .bluetooth(let height):
+            return height
         case .home: return HomeLayout.height
         case .composer(let height): return height
         }
@@ -67,17 +73,28 @@ final class IslandState: ObservableObject {
     @Published var keyboard = false
     /// The row highlighted with the arrow keys (a thread or an event id).
     @Published var selected: String?
+    /// The panel was opened from the overview: a back button returns to it.
+    @Published var back = false
+    /// A screen without a notch has no room beside it, so the back button
+    /// gets a row under the panel instead, like the overview's gear.
+    var footer: CGFloat { back && HomeLayout.gearInFooter ? HomeLayout.gearHeight + HomeLayout.spacing : 0 }
     /// Caps Lock was pressed on a banner: it stays up and ⏎ opens it.
     @Published var armed = false
     /// Agents working or waiting: shown as wings beside the notch while closed.
     @Published var live: LiveCounts?
     /// Headphones that just connected: take over the wings for a few seconds.
     @Published var device: ConnectedDevice?
-    /// Spotify is playing: its cover and a wave sit in the wings.
+    /// Spotify is playing: its cover sits in the left wing, the artist and a wave in the right.
     @Published var music = false
+    /// How much wider the right wing is, for the artist's name. 0 without music.
+    @Published var artistRoom: CGFloat = 0
 
     var liveHeight: CGFloat { max(notch.height, LiveLayout.minHeight) }
-    var liveWidth: CGFloat { notch.width + LiveLayout.wing * 2 }
+    /// Headphones connecting take the wings over, both narrow.
+    private var extra: CGFloat { device == nil ? artistRoom : 0 }
+    var liveWidth: CGFloat { notch.width + LiveLayout.wing * 2 + extra }
+    /// The wings are centred on the notch; a wider right wing moves the middle of the shape.
+    var liveShift: CGFloat { extra / 2 }
     /// The notch (or, on screens without one, a sliver at the top centre).
     @Published var notch = CGSize(width: 200, height: 0)
 }
@@ -100,6 +117,8 @@ struct IslandView: View {
     let composer: ComposerModel
     let appearance: Appearance
     let focus: Focus
+    let sound: Sound
+    let bluetooth: Bluetooth
     let onMessageTap: () -> Void
     let onMessageHover: (Bool) -> Void
     let onOpenThread: (String) -> Void
@@ -109,7 +128,12 @@ struct IslandView: View {
     let onOpenAgent: (String) -> Void
     let onOpenStackGroup: (String) -> Void
     let onClearStack: () -> Void
+    let onClearInbox: () -> Void
     let onPickFocus: (String?) -> Void
+    let onPickSound: (String) -> Void
+    let onPickBluetooth: (String) -> Void
+    let onOpenSettings: () -> Void
+    let onBack: () -> Void
 
     var body: some View {
         let quiet = state.content.width < islandWidth
@@ -119,14 +143,16 @@ struct IslandView: View {
             bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
         let compact = !state.open && (state.live != nil || state.device != nil || state.music)
         let width = state.open ? state.content.width : compact ? state.liveWidth : state.notch.width
-        let height = state.open ? state.notch.height + state.content.height
+        let height = state.open ? state.notch.height + state.content.height + state.footer
             : compact ? state.liveHeight : state.notch.height
+        let shift = compact ? state.liveShift : 0
         ZStack(alignment: .top) {
             StackPeeks(count: state.open ? state.content.peeks : 0, width: width, height: height, radius: radius)
             shape
                 .fill(Color.black)
                 .overlay(FrontEdge(radius: radius, shown: state.open && state.content.peeks > 0))
                 .frame(width: width, height: height)
+                .offset(x: shift)
                 .shadow(color: .black.opacity(state.open ? quiet ? 0.2 : 0.45 : 0), radius: 14, y: 6)
             // Content is clipped to the shape, so the island reveals it as it
             // grows and old/new content cross-fade inside it when it changes.
@@ -144,7 +170,30 @@ struct IslandView: View {
             }
             .frame(width: width, height: height, alignment: .top)
             .clipShape(shape)
+            .offset(x: shift)
             .opacity(state.showContent ? 1 : 0)
+
+            // The overview's gear, in the strip to the right of the notch.
+            if state.open, case .home = state.content, !HomeLayout.gearInFooter {
+                SettingsGear(keyboard: state.keyboard, action: onOpenSettings)
+                    .padding(.trailing, 14)
+                    .frame(width: width, height: state.notch.height, alignment: .trailing)
+                    .opacity(state.showContent ? 1 : 0)
+            }
+
+            // In a panel opened from the overview, the way back: left of the
+            // notch, or in a row under the panel on a screen without one.
+            if state.open, state.back {
+                let footer = HomeLayout.gearInFooter
+                BackButton(action: onBack)
+                    .padding(.leading, footer ? 16 : 14)
+                    .padding(.bottom, footer ? HomeLayout.spacing : 0)
+                    .frame(
+                        width: width, height: footer ? height : state.notch.height,
+                        alignment: footer ? .bottomLeading : .leading)
+                    .opacity(state.showContent ? 1 : 0)
+                    .transition(.opacity)
+            }
 
             if compact, let device = state.device {
                 DeviceWings(device: device, notchWidth: state.notch.width)
@@ -155,6 +204,7 @@ struct IslandView: View {
                     player: player, live: state.live, notchWidth: state.notch.width,
                     openPlayer: { onOpenPanel(.player) }, openAgents: { onOpenPanel(.agents) })
                     .frame(width: width, height: height)
+                    .offset(x: shift)
                     .transition(.opacity)
             } else if compact, let live = state.live {
                 LiveWings(counts: live, notchWidth: state.notch.width)
@@ -185,7 +235,7 @@ struct IslandView: View {
                 .onTapGesture(perform: onMessageTap)
                 .onHover(perform: onMessageHover)
         case .inbox:
-            InboxView(history: history, selected: state.selected, onOpenEntry: onOpenEntry)
+            InboxView(history: history, selected: state.selected, onOpenEntry: onOpenEntry, onClear: onClearInbox)
         case .calendar:
             AgendaView(agenda: agenda, selected: state.selected, onOpen: onOpenURL)
         case .agents:
@@ -193,11 +243,17 @@ struct IslandView: View {
         case .home:
             HomeView(
                 agenda: agenda, player: player, watcher: watcher, history: history,
-                appearance: appearance, focus: focus, keyboard: state.keyboard, open: onOpenPanel, join: onOpenURL)
+                appearance: appearance, focus: focus, sound: sound, bluetooth: bluetooth,
+                keyboard: state.keyboard, widgets: Widget.shown, open: onOpenPanel, join: onOpenURL,
+                settings: onOpenSettings)
         case .composer:
             ComposerView(model: composer)
         case .focus:
             FocusView(focus: focus, selected: state.selected, onPick: onPickFocus)
+        case .sound:
+            SoundView(sound: sound, bluetooth: bluetooth, selected: state.selected, onPick: onPickSound)
+        case .bluetooth:
+            BluetoothView(bluetooth: bluetooth, selected: state.selected, onPick: onPickBluetooth)
         }
     }
 }
@@ -486,29 +542,32 @@ struct PressStyle: ButtonStyle {
 
 struct Progress: View {
     @ObservedObject var player: Player
+    /// On the overview's tile: a thinner bar with the times under it.
+    var compact = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let position = player.position(at: context.date)
             let fraction = player.duration > 0 ? position / player.duration : 0
-            HStack(spacing: 10) {
-                Text(format(position))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.15))
-                        Capsule().fill(Color.white).frame(width: geo.size.width * fraction)
+            Group {
+                if compact {
+                    VStack(spacing: 0) {
+                        SeekBar(player: player, fraction: fraction, thickness: 3, height: 10)
+                        HStack {
+                            Text(format(position))
+                            Spacer(minLength: 0)
+                            Text("-" + format(player.duration - position))
+                        }
                     }
-                    .frame(height: 5)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture { location in
-                        player.seek(to: location.x / geo.size.width * player.duration)
+                } else {
+                    HStack(spacing: 10) {
+                        Text(format(position))
+                        SeekBar(player: player, fraction: fraction)
+                        Text("-" + format(player.duration - position))
                     }
                 }
-                .frame(height: 14)
-                Text("-" + format(player.duration - position))
             }
-            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .font(.system(size: compact ? 9.5 : 11, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(0.5))
         }
     }
@@ -516,6 +575,30 @@ struct Progress: View {
     private func format(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The track's progress; a click anywhere along it seeks there.
+struct SeekBar: View {
+    let player: Player
+    let fraction: Double
+    var thickness: CGFloat = 5
+    var height: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.15))
+                Capsule().fill(Color.white).frame(width: geo.size.width * fraction)
+            }
+            .frame(height: thickness)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { location in
+                player.seek(to: location.x / geo.size.width * player.duration)
+            }
+        }
+        .frame(height: height)
     }
 }
 
@@ -540,10 +623,10 @@ struct Equalizer: View {
 }
 
 
-/// The wings while Spotify plays: the cover left, agents right. Agents
-/// matter more, so the right wing shows the most urgent of: threads needing
-/// you, threads working, threads finished unread; the music's wave only when
-/// no agent is active.
+/// The wings while Spotify plays: the cover left, the artist and agents
+/// right. Agents matter more than the wave, so the right end shows the most
+/// urgent of: threads needing you, threads working, threads finished unread;
+/// the music's wave only when no agent is active.
 struct MusicWings: View {
     @ObservedObject var player: Player
     let live: LiveCounts?
@@ -566,12 +649,16 @@ struct MusicWings: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .onTapGesture(perform: openPlayer)
-            Spacer(minLength: notchWidth)
-            agents
-                .frame(width: LiveLayout.wing)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { live == nil ? openPlayer() : openAgents() }
+            Color.clear.frame(width: notchWidth)
+            // Whatever the artist's name was given, then the usual wing.
+            HStack(spacing: 0) {
+                Marquee(text: player.artist, weight: .medium, color: .white.opacity(0.55), alignment: .trailing)
+                    .padding(.leading, LiveLayout.artistGap)
+                agents.frame(width: LiveLayout.wing)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { live == nil ? openPlayer() : openAgents() }
         }
         .font(.system(size: 12, weight: .semibold).monospacedDigit())
         .foregroundStyle(.white)
@@ -600,5 +687,77 @@ struct MusicWings: View {
             Equalizer(playing: player.playing, tint: player.tint)
                 .scaleEffect(0.8)
         }
+    }
+}
+
+/// One line of text in whatever width it's given. Too long to fit, it rests,
+/// scrolls round to its start and rests again, fading at the edges.
+struct Marquee: View {
+    let text: String
+    let weight: NSFont.Weight
+    let color: Color
+    /// Where text that fits sits.
+    let alignment: Alignment
+    private static let size: CGFloat = 11
+    private static let gap: CGFloat = 28
+
+    static func width(of text: String, weight: NSFont.Weight) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width)
+    }
+
+    var body: some View {
+        let textWidth = Self.width(of: text, weight: weight)
+        GeometryReader { geo in
+            if textWidth <= geo.size.width {
+                label.frame(width: geo.size.width, height: geo.size.height, alignment: alignment)
+            } else {
+                Scroller(distance: textWidth + Self.gap) {
+                    HStack(spacing: Self.gap) {
+                        label
+                        label
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+                .mask(LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0), .init(color: .black, location: 0.08),
+                        .init(color: .black, location: 0.9), .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading, endPoint: .trailing))
+                // A new song starts from its beginning.
+                .id(text)
+            }
+        }
+    }
+
+    private var label: some View {
+        Text(text)
+            .font(.system(size: Self.size, weight: Font.Weight(weight)))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    /// Slides its content left by `distance`, over and over, pausing between.
+    private struct Scroller<Content: View>: View {
+        let distance: CGFloat
+        @ViewBuilder let content: Content
+        @State private var offset: CGFloat = 0
+
+        var body: some View {
+            content
+                .offset(x: offset)
+                .onAppear {
+                    withAnimation(.linear(duration: distance / 24).delay(2).repeatForever(autoreverses: false)) {
+                        offset = -distance
+                    }
+                }
+        }
+    }
+}
+
+private extension Font.Weight {
+    init(_ weight: NSFont.Weight) {
+        self = weight == .semibold ? .semibold : weight == .medium ? .medium : .regular
     }
 }

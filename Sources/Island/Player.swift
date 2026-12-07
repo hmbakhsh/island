@@ -9,6 +9,8 @@ final class Player: ObservableObject {
     @Published var playing = false
     @Published var running = false
     @Published var duration: Double = 0
+    @Published var shuffling = false
+    @Published var repeating = false
     @Published var artwork: NSImage?
     @Published var tint = Color.white
     private var position: Double = 0
@@ -34,7 +36,8 @@ final class Player: ObservableObject {
                   if player state is stopped then return "stopped"
                   set t to current track
                   return (player state as text) & tab & name of t & tab & artist of t & tab & artwork url of t ¬
-                    & tab & (duration of t as text) & tab & (player position as text)
+                    & tab & (duration of t as text) & tab & (player position as text) ¬
+                    & tab & (shuffling as text) & tab & (repeating as text)
                 end tell
                 """)
             DispatchQueue.main.async { self.apply(output.components(separatedBy: "\t")) }
@@ -42,7 +45,7 @@ final class Player: ObservableObject {
     }
 
     private func apply(_ fields: [String]) {
-        guard fields.count == 6 else {
+        guard fields.count == 8 else {
             playing = false
             return
         }
@@ -52,6 +55,8 @@ final class Player: ObservableObject {
         duration = (Double(fields[4]) ?? 0) / 1000
         position = Double(fields[5].replacingOccurrences(of: ",", with: ".")) ?? 0
         positionAt = Date()
+        shuffling = fields[6] == "true"
+        repeating = fields[7] == "true"
         if fields[3] != artURL {
             artURL = fields[3]
             loadArtwork(fields[3])
@@ -65,6 +70,17 @@ final class Player: ObservableObject {
             Self.run("tell application \"Spotify\" to \(command)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.refresh() }
         }
+    }
+
+    // Both flip now rather than after Spotify answers, like play/pause.
+    func toggleShuffle() {
+        shuffling.toggle()
+        send("set shuffling to \(shuffling)")
+    }
+
+    func toggleRepeat() {
+        repeating.toggle()
+        send("set repeating to \(repeating)")
     }
 
     func seek(to seconds: Double) {

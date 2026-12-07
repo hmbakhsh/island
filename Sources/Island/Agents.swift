@@ -13,6 +13,15 @@ struct LiveCounts: Equatable {
 enum LiveLayout {
     /// Width of each wing beside the notch.
     static let wing: CGFloat = 42
+    /// The most room the artist's name gets in the right wing; longer names scroll.
+    static let maxArtist: CGFloat = 64
+    /// Between the artist's name and what's either side of it.
+    static let artistGap: CGFloat = 6
+
+    /// How much wider the right wing is for this artist's name.
+    static func artistRoom(_ artist: String) -> CGFloat {
+        artist.isEmpty ? 0 : min(Marquee.width(of: artist, weight: .medium), maxArtist) + artistGap * 2
+    }
     /// Height on screens without a notch.
     static let minHeight: CGFloat = 26
 }

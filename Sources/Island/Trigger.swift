@@ -18,7 +18,7 @@ enum Trigger {
     private static var listAction: ((ListKey) -> Void)?
     private static var listKeys: [EventHotKeyRef] = []
 
-    enum ListKey { case up, down, open }
+    enum ListKey { case up, down, open, left, right }
     private static var handlerInstalled = false
     private static var lastPress = Date.distantPast
     /// Caps Lock is down: its auto-repeat presses are ignored until it's released.
@@ -98,7 +98,7 @@ enum Trigger {
         } else if id >= 40 {
             numberAction?(Int(id) - 39)
         } else if id >= 30 {
-            let key = [ListKey.up, .down, .open][Int(id) - 30]
+            let key = [ListKey.up, .down, .open, .left, .right][Int(id) - 30]
             // One ⏎ can arrive twice; opening twice would skip a row.
             if key == .open {
                 let now = Date()
@@ -117,14 +117,15 @@ enum Trigger {
     }
 
     /// Captures ↑ ↓ and ⏎ while a list is open from the keyboard, and gives
-    /// them back as soon as it closes.
-    static func captureList(_ handler: ((ListKey) -> Void)?) {
+    /// them back as soon as it closes. sideways: ← → too, for a list with a slider.
+    static func captureList(sideways: Bool = false, _ handler: ((ListKey) -> Void)?) {
         listKeys.forEach { UnregisterEventHotKey($0) }
         listKeys = []
         listAction = handler
         guard handler != nil else { return }
         installHandler()
-        for (n, key) in [kVK_UpArrow, kVK_DownArrow, kVK_Return].enumerated() {
+        let keys = [kVK_UpArrow, kVK_DownArrow, kVK_Return] + (sideways ? [kVK_LeftArrow, kVK_RightArrow] : [])
+        for (n, key) in keys.enumerated() {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: signature, id: UInt32(30 + n))
             if RegisterEventHotKey(UInt32(key), 0, id, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {

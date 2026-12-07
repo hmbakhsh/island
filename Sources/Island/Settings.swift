@@ -19,6 +19,7 @@ final class SettingsWindow {
         model.config = Config.shared
         model.agenda.reloadIfAllowed()
         model.reloadComposer()
+        model.opened += 1
         if window == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 460, height: 620),
@@ -48,6 +49,8 @@ final class SettingsModel: ObservableObject {
     private let grokRoster: () -> [GrokBot]
     @Published var grokBots: [GrokBot] = []
     @Published var heliumProfiles: [HeliumProfiles.Profile] = []
+    /// Counts each time the window is shown, so it opens at the top, on Widgets.
+    @Published var opened = 0
 
     init(agenda: Agenda, grokBots: @escaping () -> [GrokBot], onChange: @escaping () -> Void) {
         self.agenda = agenda
@@ -90,6 +93,19 @@ final class SettingsModel: ObservableObject {
     /// A binding to an optional setting, read with its default.
     func binding<T>(_ path: WritableKeyPath<Config, T?>, _ fallback: T) -> Binding<T> {
         Binding(get: { self.config[keyPath: path] ?? fallback }, set: { self.config[keyPath: path] = $0 })
+    }
+
+    // MARK: Widgets
+
+    func shows(_ widget: Widget) -> Binding<Bool> {
+        Binding(
+            get: { self.config.hiddenWidgets?.contains(widget.rawValue) != true },
+            set: { on in
+                var hidden = self.config.hiddenWidgets ?? []
+                hidden.removeAll { $0 == widget.rawValue }
+                if !on { hidden.append(widget.rawValue) }
+                self.config.hiddenWidgets = hidden.isEmpty ? nil : hidden
+            })
     }
 
     // MARK: Mirrored apps
@@ -180,10 +196,27 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in
         Form {
             Section {
+                ForEach(Widget.allCases, id: \.self) { widget in
+                    Toggle(isOn: model.shows(widget)) {
+                        HStack(spacing: 8) {
+                            Glyph(symbol: widget.symbol, size: 12).frame(width: 18)
+                            Text(widget.title)
+                        }
+                    }
+                }
+            } header: {
+                FormHeader("Widgets").id(Self.top)
+            } footer: {
+                Text("What the overview shows when you hover the notch. Each keeps its number key, and the panels still open from the command line.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Caps Lock opens the island", isOn: model.binding(\.capsLockTrigger, false))
-                Text("Caps + 1–4 opens a tile, Caps + , opens settings, Caps + A opens the command bar. On a banner, Caps pins it: ⏎ opens it, Esc dismisses it.")
+                Text("Caps + 1–8 opens a widget, Caps + , opens settings, Caps + A opens the command bar. On a banner, Caps pins it: ⏎ opens it, Esc dismisses it.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { FormHeader("Keyboard") }
 
@@ -292,7 +325,12 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .frame(minHeight: 480)
+        .onAppear { scroll.scrollTo(Self.top, anchor: .top) }
+        .onChange(of: model.opened) { scroll.scrollTo(Self.top, anchor: .top) }
+        }
     }
+
+    private static let top = "widgets"
 }
 
 /// Grouped-form section header, flush with the card's left edge instead of
