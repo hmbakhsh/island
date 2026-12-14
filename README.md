@@ -72,11 +72,10 @@ or an audio file to play one anyway, or
 `"deviceAlerts": false` to turn it off. `island --preview-device "AirPods Pro"`
 shows it without connecting anything.
 
-**Full screen.** While a video (or anything else) is full screen, Island keeps
-out of the way: nothing sits beside the notch, "done" banners are skipped
-(they're still in the notifications list), and other banners shrink to one
-silent line that goes after 5 seconds. Verification codes still show in full.
-Turn it off with `"quietInFullScreen": false` or in settings.
+**Full screen.** While a video (or anything else) is full screen, Island
+hides: nothing beside the notch, no banners, no sounds, no hover. Everything
+that arrives is still in the notifications list afterwards. Turn it off with
+`"quietInFullScreen": false` or in settings.
 
 **Light/dark and Focus.** The overview's bottom row has two cards. The first
 switches macOS between light and dark (`island --appearance`), and every app set
