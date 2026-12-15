@@ -196,8 +196,7 @@ struct Config: Codable {
     var notificationRows: Int?
     /// Verification codes from Gmail as banners (default on when the Composio CLI is set up).
     var emailCodes: Bool?
-    /// While something is full screen: no wings, no "done" banners, other
-    /// banners small and silent (default on).
+    /// While something is full screen: nothing shows, no banners or sounds (default on).
     var quietInFullScreen: Bool?
     /// Grok agent ids listed in the command bar's picker (default: the main bot).
     var composerGrokBots: [String]?

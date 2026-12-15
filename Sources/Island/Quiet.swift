@@ -1,7 +1,7 @@
 import AppKit
 
 /// Notices when something is full screen (a video, mostly), so the island can
-/// keep out of the way: no wings, no "done" banners, other banners small.
+/// hide: no wings, no banners, no sounds.
 final class FullScreenWatcher {
     private(set) var active = false
     var onChange: (() -> Void)?
@@ -33,14 +33,32 @@ final class FullScreenWatcher {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.check() }
     }
 
+    /// When a full-screen window was first seen, to wait out the brief ones
+    /// (space switches, windows being moved) before hiding.
+    private var seenSince: Date?
+
     private func check() {
         guard !Screens.away else { return }
-        let now = Config.shared.quietInFullScreen != false
-            && (ProcessInfo.processInfo.environment["ISLAND_FORCE_FULLSCREEN"] != nil || Self.somethingFullScreen())
+        let seen = Config.shared.quietInFullScreen != false
+            && (ProcessInfo.processInfo.environment["ISLAND_FORCE_FULLSCREEN"] != nil || Self.fullScreenSpace() || Self.somethingFullScreen())
+        if seen { seenSince = seenSince ?? Date() } else { seenSince = nil }
+        let now = seen && Date().timeIntervalSince(seenSince!) >= 1.9
         guard now != active else { return }
         active = now
         log("full screen: \(now ? "quiet" : "normal")")
         onChange?()
+    }
+
+    /// A display is showing a native full-screen space (a video in the browser,
+    /// TV, an app's green button). The window inside can sit a few points
+    /// below the notch, where the frame check below can't tell it from a
+    /// tiled window, so ask the window server what kind of space it is.
+    static func fullScreenSpace() -> Bool {
+        guard let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]]
+        else { return false }
+        return displays.contains { display in
+            (display["Current Space"] as? [String: Any])?["type"] as? Int == fullScreenSpaceType
+        }
     }
 
     /// An app window covering a whole screen, up to the notch's lower edge
@@ -72,3 +90,8 @@ final class FullScreenWatcher {
         }
     }
 }
+
+// Private SkyLight calls (stable for years; yabai and others use them).
+@_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> Int32
+@_silgen_name("CGSCopyManagedDisplaySpaces") private func CGSCopyManagedDisplaySpaces(_ connection: Int32) -> CFArray?
+private let fullScreenSpaceType = 4

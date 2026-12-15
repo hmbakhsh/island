@@ -158,7 +158,7 @@ final class Island: NSObject, NSApplicationDelegate {
         }
         Screens.watch()
         watcher.start()
-        fullScreen.onChange = { [weak self] in self?.updateLive() }
+        fullScreen.onChange = { [weak self] in self?.fullScreenChanged() }
         fullScreen.start()
         mirror.onMessage = { [weak self] message in self?.deliver(message) }
         mirror.tracked = { [weak self] in self?.heldMirrorIDs ?? [] }
@@ -733,7 +733,7 @@ final class Island: NSObject, NSApplicationDelegate {
             return
         }
 
-        guard !busy, NSEvent.pressedMouseButtons == 0,
+        guard !busy, !fullScreen.active, NSEvent.pressedMouseButtons == 0,
               let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }),
               NSMouseInRect(mouse, hotZone(on: screen), false)
         else {
@@ -862,22 +862,9 @@ final class Island: NSObject, NSApplicationDelegate {
     private func deliver(_ message: Message) {
         history.add(message)
         updateBar()
-        // Watching something: codes still show in full, "done" not at all,
-        // anything else as one small, silent line (only the latest waits).
-        if fullScreen.active, message.copies != true {
-            guard message.icon != "checkmark.circle.fill",
-                  message.mirroredFrom == nil
-                  || NSWorkspace.shared.frontmostApplication?.bundleIdentifier != message.mirroredFrom
-            else { return }
-            var m = message
-            m.quiet = true
-            m.sound = nil
-            m.seconds = min(m.seconds.flatMap { $0 > 0 ? $0 : nil } ?? 5, 5)
-            queue.removeAll { if case .message(let q) = $0 { q.quiet == true } else { false } }
-            queue.append(.message(m))
-            showNext()
-            return
-        }
+        // Watching something full screen: no banner, no sound. It's in the
+        // notifications list.
+        if fullScreen.active { return }
         guard let app = message.mirroredFrom else {
             queue.append(.message(message))
             showNext()
@@ -1147,6 +1134,16 @@ final class Island: NSObject, NSApplicationDelegate {
 
     // MARK: Live indicator
 
+    /// Something went full screen: banners up or waiting go (they're in the
+    /// notifications list) and the wings fold away, so nothing shows.
+    private func fullScreenChanged() {
+        if fullScreen.active {
+            queue.removeAll()
+            if state.open, !state.keyboard { close() }
+        }
+        updateLive()
+    }
+
     /// Shows, updates or hides the wings beside the notch as agents start,
     /// wait and finish, and as Spotify plays and stops. While a panel or
     /// banner is up, close() settles it.
@@ -1206,7 +1203,7 @@ final class Island: NSObject, NSApplicationDelegate {
     /// Headphones connected: show them in the wings with their battery for a
     /// few seconds, iOS-style, with a sound. Skipped while the island is open.
     private func showDevice(_ device: ConnectedDevice) {
-        guard !busy else { return }
+        guard !busy, !fullScreen.active else { return }
         playDeviceSound(for: device)
         if !wingsVisible { showLive() }
         withAnimation(.spring(response: 0.34 * slowmo, dampingFraction: 0.78)) { state.device = device }

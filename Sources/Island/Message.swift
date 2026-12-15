@@ -61,8 +61,6 @@ struct Message: Codable {
     var account: String?
     /// For an agent: its git repo's name, "" when it isn't in one.
     var repo: String?
-    /// Shown while something is full screen: one small line, no sound.
-    var quiet: Bool?
     /// A ChatGPT chat started from the command bar: "<Helium pid>:<tab id>|<chat URL>", shown on click.
     var heliumTab: String?
 
