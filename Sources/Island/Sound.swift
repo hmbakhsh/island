@@ -16,15 +16,15 @@ struct AudioDevice: Identifiable, Equatable {
 /// The Mac's volume and its output and input devices, through CoreAudio.
 /// CoreAudio says when any of it changes, so nothing here polls.
 final class Sound: ObservableObject {
-    @Published private(set) var outputs: [AudioDevice] = []
-    @Published private(set) var inputs: [AudioDevice] = []
-    @Published private(set) var output: AudioDeviceID?
-    @Published private(set) var input: AudioDeviceID?
+    @Published var outputs: [AudioDevice] = []
+    @Published var inputs: [AudioDevice] = []
+    @Published var output: AudioDeviceID?
+    @Published var input: AudioDeviceID?
     /// 0...1, of the current output.
-    @Published private(set) var volume: Double = 0
-    @Published private(set) var muted = false
+    @Published var volume: Double = 0
+    @Published var muted = false
     /// False for outputs with no volume of their own (most HDMI displays).
-    @Published private(set) var adjustable = false
+    @Published var adjustable = false
     /// The number of devices changed: the open panel needs another height.
     var onLayout: (() -> Void)?
 

@@ -29,8 +29,8 @@ struct AgendaEvent: Identifiable {
 final class Agenda: ObservableObject {
     enum Access { case unknown, granted, denied }
 
-    @Published private(set) var events: [AgendaEvent] = []
-    @Published private(set) var access = Access.unknown
+    @Published var events: [AgendaEvent] = []
+    @Published var access = Access.unknown
     private let store = EKEventStore()
 
     init() {

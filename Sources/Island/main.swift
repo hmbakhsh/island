@@ -80,6 +80,9 @@ case "--migrate":
 case "--version":
     print(Install.version)
     exit(0)
+case "--shots":
+    MainActor.assumeIsolated { Shots.run(into: arguments.dropFirst().first ?? "shots") }
+    exit(0)
 case "-h", "--help":
     print(usage)
     exit(0)

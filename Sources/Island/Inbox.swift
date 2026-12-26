@@ -11,8 +11,8 @@ struct Entry: Codable, Identifiable {
 
 /// Every message shown, newest first, kept in ~/.local/state/notch/history.jsonl.
 final class History: ObservableObject {
-    @Published private(set) var entries: [Entry] = []
-    @Published private(set) var unread = 0
+    @Published var entries: [Entry] = []
+    @Published var unread = 0
     let directory: URL
     private let url: URL
     private let limit = 200
@@ -184,11 +184,11 @@ enum T3 {
 /// schema the query fails and the watcher just reports nothing.
 final class T3Watcher: ObservableObject {
     /// Needs you: a question, an approval, or finished/failed since you looked.
-    @Published private(set) var waiting: [WaitingThread] = []
+    @Published var waiting: [WaitingThread] = []
     /// Working right now.
-    @Published private(set) var running: [WaitingThread] = []
+    @Published var running: [WaitingThread] = []
     /// Finished or failed in the last 12 hours, read or not, newest first.
-    @Published private(set) var completed: [WaitingThread] = []
+    @Published var completed: [WaitingThread] = []
     /// Banners for threads that finish or need you; off by default since the
     /// live indicator and agents panel show the same thing.
     var announces = false

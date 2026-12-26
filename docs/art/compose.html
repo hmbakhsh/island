@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- One README image: a shot from `Island --shots`, hung from the top of a
+     gradient. scripts/screenshots.sh opens this as compose.html?NAME. -->
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { position: relative; font: 500 14px system-ui; }
+  .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* A little grain, so the gradient doesn't band. */
+  .grain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .16; mix-blend-mode: soft-light; }
+  .island {
+    z-index: 1; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    filter: drop-shadow(0 18px 34px rgba(8, 10, 40, .42));
+  }
+  .bar {
+    position: absolute; inset: 0 0 auto; z-index: 0; display: none; align-items: center; justify-content: space-between;
+    padding: 0 26px; color: #fff; font-size: 18px; text-shadow: 0 0 8px rgba(18, 27, 82, .35);
+  }
+  /* Deepens the wallpaper behind the menu bar, so its text stays readable. */
+  .bar::before {
+    content: ""; position: absolute; inset: 0 0 auto; height: 300%; z-index: -1;
+    background: linear-gradient(rgba(18, 27, 82, .62), rgba(18, 27, 82, .5) 33%, transparent);
+  }
+  .bar div { display: flex; align-items: center; gap: 25px; }
+  .bar b { font-weight: 700; }
+</style>
+<img class="art">
+<svg class="grain"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+<div class="bar">
+  <div><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
+  <div>
+    <svg width="23" height="17" viewBox="0 0 23 17" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"><path d="M2 6.2a13.6 13.6 0 0 1 19 0M5.6 10a8.5 8.5 0 0 1 11.8 0"/><circle cx="11.5" cy="14" r="1" fill="#fff"/></svg>
+    <svg width="35" height="17" viewBox="0 0 35 17"><rect x=".8" y=".8" width="29" height="15.4" rx="4.6" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.4"/><rect x="3" y="3" width="20" height="11" rx="2.6" fill="#fff"/><path d="M32 6v5c1.200-.4 1.900-1.400 1.900-2.500S33.200 6.400 32 6z" fill="#fff" fill-opacity=".6"/></svg>
+    <span id="clock"></span>
+  </div>
+</div>
+<img class="island">
+<script>
+  const [name, clock] = location.search.slice(1).split("&");
+  // Background, and how much larger than life the island is drawn.
+  const [art, zoom] = {
+    home: ["dune", 1.55],
+    message: ["fjord", 1.35],
+    agents: ["afterglow", 1.04],
+    calendar: ["canopy", 1.25],
+    notifications: ["iris", 1.25],
+    spotify: ["halo", 1.35],
+    composer: ["prism", 1.22],
+    sound: ["tide", 1.18],
+    focus: ["orchard", 1.25],
+  }[name];
+  const wallpaper = document.querySelector(".art");
+  wallpaper.src = `${art}.webp`;
+  // Upside down, its dark side is behind the menu bar's white text.
+  if (name === "home") wallpaper.style.transform = "rotate(180deg)";
+  const island = document.querySelector(".island");
+  // Shots are drawn at 5x.
+  island.onload = () => { island.style.width = island.naturalWidth / 5 * zoom + "px"; };
+  island.src = `../../build/shots/${name}.png`;
+  if (name === "home") {
+    const bar = document.querySelector(".bar");
+    bar.style.display = "flex";
+    bar.style.height = 32 * zoom + "px";
+    document.querySelector("#clock").textContent = decodeURIComponent(clock || "");
+  }
+</script>

@@ -36,9 +36,9 @@ struct BluetoothDevice: Identifiable, Equatable {
 /// Bluetooth's power switch and the paired devices, through IOBluetooth:
 /// connect and disconnect them, and read the battery of the ones that say.
 final class Bluetooth: ObservableObject {
-    @Published private(set) var powered = false
+    @Published var powered = false
     /// Paired devices, connected ones first.
-    @Published private(set) var devices: [BluetoothDevice] = []
+    @Published var devices: [BluetoothDevice] = []
     /// Addresses being connected or disconnected.
     @Published private(set) var busy = Set<String>()
     /// The number of rows changed: the open panel needs another height.

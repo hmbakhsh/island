@@ -13,7 +13,7 @@ final class Player: ObservableObject {
     @Published var repeating = false
     @Published var artwork: NSImage?
     @Published var tint = Color.white
-    private var position: Double = 0
+    var position: Double = 0
     private var positionAt = Date()
     private var artURL = ""
 
