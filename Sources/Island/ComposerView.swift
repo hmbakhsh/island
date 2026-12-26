@@ -146,8 +146,17 @@ struct ComposerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 chip
-                ComposerField(model: model)
+                if Shots.on {
+                    HStack(spacing: 1) {
+                        Text(c.field).font(.system(size: 14)).foregroundStyle(.white)
+                        Capsule().fill(.white).frame(width: 1.5, height: 17)
+                        Spacer(minLength: 0)
+                    }
                     .frame(height: 20)
+                } else {
+                    ComposerField(model: model)
+                        .frame(height: 20)
+                }
             }
             .padding(.horizontal, 12)
             .frame(height: ComposerLayout.fieldHeight)

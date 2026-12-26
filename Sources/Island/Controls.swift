@@ -3,7 +3,7 @@ import SwiftUI
 
 /// macOS light/dark. Flipping it moves every app set to follow the system.
 final class Appearance: ObservableObject {
-    @Published private(set) var dark = Appearance.isDark
+    @Published var dark = Appearance.isDark
     private let scripts = DispatchQueue(label: "dev.notchisland.appearance")
 
     init() {
@@ -49,11 +49,11 @@ struct FocusMode: Identifiable, Equatable {
 /// active assertion and kills donotdisturbd so it rereads the file: no
 /// Shortcuts round trip. Unofficial; the schema is the one macOS 15 and 26 use.
 final class Focus: ObservableObject {
-    @Published private(set) var modes: [FocusMode] = []
+    @Published var modes: [FocusMode] = []
     /// Active mode id, nil when Focus is off.
-    @Published private(set) var active: String?
+    @Published var active: String?
     /// False without Full Disk Access: modes and state are unknown.
-    @Published private(set) var readable = true
+    @Published var readable = true
 
     private let queue = DispatchQueue(label: "dev.notchisland.focus")
     private static let dir = FileManager.default.homeDirectoryForCurrentUser

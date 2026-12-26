@@ -72,8 +72,22 @@ struct LiveWings: View {
 /// A turning arc. Core Animation turns it in the render server, so a spinner
 /// in the wings costs Island no work per frame (a SwiftUI TimelineView here
 /// re-rendered the whole island 30 times a second for as long as agents ran).
-struct Spinner: NSViewRepresentable {
+struct Spinner: View {
     var size: CGFloat = 11
+
+    var body: some View {
+        if Shots.on {
+            Circle().trim(from: 0, to: 0.7)
+                .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                .padding(0.9).frame(width: size, height: size)
+        } else {
+            TurningArc(size: size)
+        }
+    }
+}
+
+private struct TurningArc: NSViewRepresentable {
+    let size: CGFloat
 
     func makeNSView(context: Context) -> SpinnerView { SpinnerView(size: size) }
     func updateNSView(_ view: SpinnerView, context: Context) {}

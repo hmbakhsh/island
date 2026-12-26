@@ -571,7 +571,7 @@ struct Equalizer: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.12, paused: !playing)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
+            let t = Shots.on ? 2.6 : context.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: 3) {
                 ForEach(0..<4, id: \.self) { i in
                     Capsule()
